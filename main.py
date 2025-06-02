@@ -47,5 +47,6 @@ if __name__ == "__main__":
     else:
         print("")
         handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_link, valid_lecture_idx)
+        print("강의 페이지 이동, 렌더링에 따른 추가 시간값 적용 중 ...")
         time.sleep(5)
     print("\nComplete!\n")

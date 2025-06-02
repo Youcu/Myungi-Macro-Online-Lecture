@@ -1,7 +1,8 @@
 # Path: lms/lecture_handler.py
-from lms.lecture import taking_attendance
+from lms.lecture import taking_attendance, calculate_total_lecture_time
 from lms.login import login
 from lms.driver import get_driver
+from lms.time_conversion import to_hhmmss
 import time
 from tqdm import tqdm
 
@@ -12,19 +13,32 @@ def handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_
     mode = input(">> 전체 자동 출석(a) 또는 수동 선택(s) 중 하나를 입력하세요 [a/s]: ").strip().lower()
 
     if mode == 'a':
-        for i in tqdm(valid_lecture_idx, desc="모든 강의 순회 중 .."):
-            print(f"\n▶ 자동 출석 진행 중: {subject_name_lst[i]}")
+        # Calculate total time first
+        print("\n▶ 전체 강의 시간 계산 중...")
+        driver = get_driver(USER_AGENT, 'head_less')
+        driver.implicitly_wait(10)
+        driver.get(BASE_URL)
+        login(driver, ID, PW)
+        total_time, lecture_times = calculate_total_lecture_time(driver, subject_list, dict_lecture_week_link)
+        driver.quit()
+        
+        print(f"\n▶ 총 강의 시간: {to_hhmmss(total_time)}")
+        
+        # Create progress bar for total progress
+        with tqdm(total=total_time, desc="전체 진행률", unit="sec") as pbar:
+            for i in valid_lecture_idx:
+                print(f"\n▶ 자동 출석 진행 중: {subject_name_lst[i]}")
 
-            driver = get_driver(USER_AGENT, 'head_less')
-            driver.implicitly_wait(10)
-            driver.get(BASE_URL)
-            login(driver, ID, PW)
+                driver = get_driver(USER_AGENT, 'head_less')
+                driver.implicitly_wait(10)
+                driver.get(BASE_URL)
+                login(driver, ID, PW)
 
-            taking_attendance(driver, i, subject_list, dict_lecture_week_link)
-            driver.quit()
+                taking_attendance(driver, i, subject_list, dict_lecture_week_link, pbar)
+                driver.quit()
 
-            print(f"✅ {subject_name_lst[i]} 출석 완료\n")
-            time.sleep(3)
+                print(f"✅ {subject_name_lst[i]} 출석 완료\n")
+                time.sleep(3)
 
         print("\n전체 강의 출석 완료\n")
 
@@ -34,6 +48,18 @@ def handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_
             if select_option not in valid_lecture_idx:
                 raise ValueError
 
+            # Calculate time for selected subject
+            print("\n▶ 선택한 강의 시간 계산 중...")
+            driver = get_driver(USER_AGENT, 'head_less')
+            driver.implicitly_wait(10)
+            driver.get(BASE_URL)
+            login(driver, ID, PW)
+            total_time, lecture_times = calculate_total_lecture_time(driver, subject_list, dict_lecture_week_link)
+            driver.quit()
+            
+            subject_time = sum(lecture_times[select_option])
+            print(f"\n▶ 선택한 강의 총 시간: {to_hhmmss(subject_time)}")
+            
             print(f"\n▶ 선택한 강의 출석 진행 중: {subject_name_lst[select_option]}")
 
             driver = get_driver(USER_AGENT, 'head_less')
@@ -41,7 +67,8 @@ def handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_
             driver.get(BASE_URL)
             login(driver, ID, PW)
 
-            taking_attendance(driver, select_option, subject_list, dict_lecture_week_link)
+            with tqdm(total=subject_time, desc="진행률", unit="sec") as pbar:
+                taking_attendance(driver, select_option, subject_list, dict_lecture_week_link, pbar)
             driver.quit()
 
             print(f"✅ {subject_name_lst[select_option]} 출석 완료\n")

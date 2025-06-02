@@ -5,6 +5,7 @@ from selenium.webdriver import ActionChains
 from selenium.common.exceptions import StaleElementReferenceException, UnexpectedAlertPresentException
 from bs4 import BeautifulSoup
 from lms.utils import lect_time_to_sec
+from lms.time_conversion import to_sec, to_hhmmss
 import time
 import re
 from tqdm import tqdm, trange
@@ -39,7 +40,56 @@ def dict_lecture_subject_name_lst(driver, subject_list, home_link):
         driver.get(home_link)
     return dict_lecture_week_link, subject_name_lst
 
-def taking_attendance(driver, select_option, subject_list, dict_lecture_week_link):
+def calculate_total_lecture_time(driver, subject_list, dict_lecture_week_link):
+    total_time = 0
+    lecture_times = []
+    
+    for subject_idx in range(len(subject_list)):
+        driver.execute_script(subject_list[subject_idx])
+        subject_times = []
+        
+        for lecture in dict_lecture_week_link[subject_idx]:
+            driver.get(lecture)
+            lect_items = driver.find_elements(By.CSS_SELECTOR, '.site-mouseover-color')
+            per_texts = driver.find_elements(By.ID, 'per_text')
+            time_divs = []
+            
+            for per in per_texts:
+                try:
+                    sibs = per.find_elements(By.XPATH, "following-sibling::div")
+                    found = None
+                    for sib in sibs:
+                        if '/' in sib.text:
+                            found = sib
+                            break
+                    time_divs.append(found)
+                except:
+                    time_divs.append(None)
+
+            for idx, time_div in enumerate(time_divs):
+                try:
+                    if time_div and '/' in time_div.text:
+                        time_str = time_div.text.replace(' ', '')
+                        watched, total = time_str.split('/')
+                        watched_sec = to_sec(watched)
+                        total_sec = to_sec(total)
+                        remain_sec = max(total_sec - watched_sec, 0)
+                        subject_times.append(remain_sec)
+                    else:
+                        raise ValueError(f"시간 정보 div에 '/'가 없음: {time_div.text if time_div else 'None'}")
+                except Exception as e:
+                    print(f"강의 {idx+1}: 남은 시간 파싱 실패, 전체 시간 사용: {e}")
+                    t = driver.find_elements(By.CSS_SELECTOR, "div[style='float: left;margin-left: 7px;margin-top:3px;']")[idx].text.strip()
+                    total_sec = lect_time_to_sec(t, 'end')
+                    subject_times.append(total_sec)
+        
+        lecture_times.append(subject_times)
+        total_time += sum(subject_times)
+        driver.get("https://lms.mju.ac.kr/ilos/main/main_form.acl")
+    
+    return total_time, lecture_times
+
+def taking_attendance(driver, select_option, subject_list, dict_lecture_week_link, pbar=None):
     driver.execute_script(subject_list[select_option])
     for lecture in dict_lecture_week_link[select_option]:
         driver.get(lecture)
@@ -59,26 +109,6 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
                 time_divs.append(None)
 
         lect_time = []
-        def to_sec(t):
-            parts = list(map(int, t.split(':')))
-            if len(parts) == 3:
-                h, m, s = parts
-                return h*3600 + m*60 + s
-            elif len(parts) == 2:
-                m, s = parts
-                return m*60 + s
-            else:
-                return int(parts[0])
-            
-        def to_hhmmss(seconds):
-            h = seconds // 3600
-            m = (seconds % 3600) // 60
-            s = seconds % 60
-            if h > 0:
-                return f"{h}:{m:02}:{s:02}"
-            else:
-                return f"{m}:{s:02}"
-
         for idx, time_div in enumerate(time_divs):
             try:
                 if time_div and '/' in time_div.text:
@@ -97,7 +127,7 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
                 total_sec = lect_time_to_sec(t, 'end')
                 lect_time.append(total_sec)
 
-        for i in tqdm(range(len(lect_items)), desc="Attend a part of lectures"): 
+        for i in range(len(lect_items)): 
             lect_items = driver.find_elements(By.CSS_SELECTOR, '.site-mouseover-color')
             try:
                 lect_items[i].click()
@@ -125,12 +155,17 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
                     except:
                         pass
                 
-                # 강의 시간 + 5분 대기 (프로그레스바 추가)
-                watch_time = int(lect_time[i]) + 300
-                print("만에 하나의 사태를 위해 강의시간 + 5분 추가하였음")
-                print(f"-> 남은 강의 시간: {watch_time}초 ({to_hhmmss(watch_time)})")
-                for _ in trange(watch_time, desc="강의 시청 중", unit="sec"):
+                if int(lect_time[i]) > 0:
+                    watch_time = int(lect_time[i]) + 60
+                    print("만에 하나의 사태를 위해 강의시간 + 1분 추가하였음")
+                    print(f"-> 남은 강의 시간: {watch_time}초 ({to_hhmmss(watch_time)})")
+                else:
+                    watch_time = int(lect_time[i])
+                
+                for _ in trange(watch_time, desc=f"강의 {i+1} 시청 중", unit="sec", leave=False):
                     time.sleep(1)
+                    if pbar:
+                        pbar.update(1)
                 
                 driver.find_element(By.CSS_SELECTOR, "#exit_off").click()
                 try:
