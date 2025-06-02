@@ -9,7 +9,7 @@ BASE_URL = "https://lms.mju.ac.kr/ilos/main/main_form.acl"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
 def handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_link, valid_lecture_idx):
-    mode = input("\n>> 전체 자동 출석(a) 또는 수동 선택(s) 중 하나를 입력하세요 [a/s]: ").strip().lower()
+    mode = input(">> 전체 자동 출석(a) 또는 수동 선택(s) 중 하나를 입력하세요 [a/s]: ").strip().lower()
 
     if mode == 'a':
         for i in tqdm(valid_lecture_idx, desc="모든 강의 순회 중 .."):

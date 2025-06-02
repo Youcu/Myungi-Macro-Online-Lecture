@@ -2,12 +2,12 @@
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver import ActionChains
-from selenium.common.exceptions import StaleElementReferenceException
+from selenium.common.exceptions import StaleElementReferenceException, UnexpectedAlertPresentException
 from bs4 import BeautifulSoup
 from lms.utils import lect_time_to_sec
 import time
 import re
-from tqdm import tqdm
+from tqdm import tqdm, trange
 
 def get_subject_link_list(driver, subject_count):
     subjects = driver.find_elements(By.CSS_SELECTOR, ".sub_open")
@@ -44,19 +44,94 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
     for lecture in dict_lecture_week_link[select_option]:
         driver.get(lecture)
         lect_items = driver.find_elements(By.CSS_SELECTOR, '.site-mouseover-color')
-        lect_time = [
-            lect_time_to_sec(t.text.strip(), 'end')
-            for t in driver.find_elements(By.CSS_SELECTOR, "div[style='float: left;margin-left: 7px;margin-top:3px;']")
-        ]
+        per_texts = driver.find_elements(By.ID, 'per_text')
+        time_divs = []
+        for per in per_texts:
+            try:
+                sibs = per.find_elements(By.XPATH, "following-sibling::div")
+                found = None
+                for sib in sibs:
+                    if '/' in sib.text:
+                        found = sib
+                        break
+                time_divs.append(found)
+            except:
+                time_divs.append(None)
 
-        # 추후 여기에 강의명까지 달아주자 
+        lect_time = []
+        def to_sec(t):
+            parts = list(map(int, t.split(':')))
+            if len(parts) == 3:
+                h, m, s = parts
+                return h*3600 + m*60 + s
+            elif len(parts) == 2:
+                m, s = parts
+                return m*60 + s
+            else:
+                return int(parts[0])
+            
+        def to_hhmmss(seconds):
+            h = seconds // 3600
+            m = (seconds % 3600) // 60
+            s = seconds % 60
+            if h > 0:
+                return f"{h}:{m:02}:{s:02}"
+            else:
+                return f"{m}:{s:02}"
+
+        for idx, time_div in enumerate(time_divs):
+            try:
+                if time_div and '/' in time_div.text:
+                    time_str = time_div.text.replace(' ', '')
+                    watched, total = time_str.split('/')
+                    watched_sec = to_sec(watched)
+                    total_sec = to_sec(total)
+                    remain_sec = max(total_sec - watched_sec, 0)
+                    lect_time.append(remain_sec)
+                    print(f"강의 {idx+1}: 남은 시간 {remain_sec}초 ({to_hhmmss(remain_sec)})")
+                else:
+                    raise ValueError(f"시간 정보 div에 '/'가 없음: {time_div.text if time_div else 'None'}")
+            except Exception as e:
+                print(f"강의 {idx+1}: 남은 시간 파싱 실패, 전체 시간 사용: {e}")
+                t = driver.find_elements(By.CSS_SELECTOR, "div[style='float: left;margin-left: 7px;margin-top:3px;']")[idx].text.strip()
+                total_sec = lect_time_to_sec(t, 'end')
+                lect_time.append(total_sec)
+
         for i in tqdm(range(len(lect_items)), desc="Attend a part of lectures"): 
             lect_items = driver.find_elements(By.CSS_SELECTOR, '.site-mouseover-color')
             try:
                 lect_items[i].click()
                 time.sleep(5)
-                ActionChains(driver).send_keys(Keys.SPACE).perform()
-                time.sleep(lect_time[i] + 300)
+                
+                # 다른 기기 알림 처리
+                try:
+                    alert = driver.switch_to.alert
+                    if alert.text:
+                        print(alert.text)
+                        alert.accept()  # "연결을 해제하고 시청 하시겠습니까?" 알림 수락
+                        print("-> 자동 수락 처리 완료")
+                        time.sleep(2)  # 알림 처리 후 잠시 대기
+                except:
+                    pass  # 알림이 없는 경우 무시
+                
+                try:
+                    ActionChains(driver).send_keys(Keys.SPACE).perform()
+                except UnexpectedAlertPresentException as e:
+                    print(f"알림 발생: {e}")
+                    try:
+                        driver.switch_to.alert.accept()
+                        time.sleep(2)
+                        ActionChains(driver).send_keys(Keys.SPACE).perform()
+                    except:
+                        pass
+                
+                # 강의 시간 + 5분 대기 (프로그레스바 추가)
+                watch_time = int(lect_time[i]) + 300
+                print("만에 하나의 사태를 위해 강의시간 + 5분 추가하였음")
+                print(f"-> 남은 강의 시간: {watch_time}초 ({to_hhmmss(watch_time)})")
+                for _ in trange(watch_time, desc="강의 시청 중", unit="sec"):
+                    time.sleep(1)
+                
                 driver.find_element(By.CSS_SELECTOR, "#exit_off").click()
                 try:
                     driver.switch_to.alert.accept()
