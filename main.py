@@ -32,6 +32,10 @@ if __name__ == "__main__":
     driver.quit()
 
     # Setup driver for watching lectures
-    handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_link, valid_lecture_idx)
-    time.sleep(5)
+    print("\n")
+    if not valid_lecture_idx:
+        print("\n✅ 모든 강의가 수강 완료되었습니다.")
+    else:
+        handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_link, valid_lecture_idx)
+        time.sleep(5)
     print("\nComplete!\n")
