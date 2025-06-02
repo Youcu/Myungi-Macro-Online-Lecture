@@ -143,7 +143,8 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
 
 def select_valid_lecture(dict_lecture_week_link, subject_name_lst):
     valid_lecture_idx = [i for i, lst in enumerate(dict_lecture_week_link) if lst]
-    print("\n\n<< Incomplete Online Lecture List >>\n")
+    if valid_lecture_idx:
+        print("\n\n<< Incomplete Online Lecture List >>\n")
     for i in valid_lecture_idx:
         print(f"   {i}. {subject_name_lst[i]}")
     
