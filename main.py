@@ -1,4 +1,4 @@
-from config.env_loader import load_credentials
+from config.login_info_loader import load_credentials
 from lms.driver import get_driver
 from lms.login import login
 from lms.lecture import (
