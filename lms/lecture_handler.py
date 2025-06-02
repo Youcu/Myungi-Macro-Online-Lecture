@@ -48,5 +48,7 @@ def handle_attendance(ID, PW, subject_list, subject_name_lst, dict_lecture_week_
 
         except ValueError:
             print("❌ 잘못된 번호입니다. 유효한 강의 번호를 선택하세요.")
+            exit(1)
     else:
         print("❌ 잘못된 입력입니다. 'a' 또는 's' 중 하나를 선택해주세요.")
+        exit(1)

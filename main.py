@@ -17,13 +17,23 @@ base_url = "https://lms.mju.ac.kr/ilos/main/main_form.acl"
 ##### Main Execution #####
 if __name__ == "__main__":
     ID, PW = load_credentials()
-    subject_count = int(input("전공 과목 수 입력 : "))
+    
+    try:
+        subject_count = int(input("전공 과목 수 입력 : "))
+    except ValueError:
+        print("\n❌ 숫자만 입력해주세요.")
+        exit(1)
 
     # Setup driver for scanning incomplete lectures
     driver = get_driver(user_agent, 'head_less')
     driver.implicitly_wait(10)
     driver.get(base_url)
     home_link = login(driver, ID, PW)
+    
+    if home_link is None:
+        print("\n프로그램을 종료합니다.")
+        driver.quit()
+        exit(1)
 
     subject_list = get_subject_link_list(driver, subject_count)
     dict_lecture_week_link, subject_name_lst = dict_lecture_subject_name_lst(driver, subject_list, home_link)
