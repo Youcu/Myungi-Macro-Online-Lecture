@@ -118,7 +118,7 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
                     total_sec = to_sec(total)
                     remain_sec = max(total_sec - watched_sec, 0)
                     lect_time.append(remain_sec)
-                    print(f"강의 {idx+1}: 남은 시간 {remain_sec}초 ({to_hhmmss(remain_sec)})")
+                    # print(f"강의 {idx+1}: 남은 시간 {remain_sec}초 ({to_hhmmss(remain_sec)})")
                 else:
                     raise ValueError(f"시간 정보 div에 '/'가 없음: {time_div.text if time_div else 'None'}")
             except Exception as e:
@@ -159,13 +159,13 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
                     watch_time = int(lect_time[i]) + 60
                     print("만에 하나의 사태를 위해 강의시간 + 1분 추가하였음")
                     print(f"-> 남은 강의 시간: {watch_time}초 ({to_hhmmss(watch_time)})")
+                    
+                    for _ in trange(watch_time, desc=f"강의 {i+1} 시청 중", unit="sec", leave=False):
+                        time.sleep(1)
+                        if pbar:
+                            pbar.update(1)
                 else:
-                    watch_time = int(lect_time[i])
-                
-                for _ in trange(watch_time, desc=f"강의 {i+1} 시청 중", unit="sec", leave=False):
-                    time.sleep(1)
-                    if pbar:
-                        pbar.update(1)
+                    print(f"강의 {i+1}: 이미 완료된 강의입니다. 다음으로 넘어갑니다.")
                 
                 driver.find_element(By.CSS_SELECTOR, "#exit_off").click()
                 try:
