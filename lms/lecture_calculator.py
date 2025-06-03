@@ -45,7 +45,7 @@ class LectureCalculator:
                         subject_times.append(total_sec)
 
             lecture_times.append(subject_times)
-            total_time += sum(subject_times)
+            total_time += sum(subject_times) + (len(subject_times) * 60)
             self.driver.get("https://lms.mju.ac.kr/ilos/main/main_form.acl")
 
         return total_time, lecture_times
