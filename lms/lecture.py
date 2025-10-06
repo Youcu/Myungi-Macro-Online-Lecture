@@ -30,12 +30,35 @@ def dict_lecture_subject_name_lst(driver, subject_list, home_link):
             continue
         incomplete_week_lst = [idx for idx, status in enumerate(soup.select('.wb-status > img')) if 'gray' in status['src']]
         for idx in incomplete_week_lst:
-            all_week_lst[idx].click()
-            text = driver.find_elements(By.CSS_SELECTOR, '.wb-week')[idx].text
-            week_num = int(re.search(r'\d+', text).group())
-            link = f"https://lms.mju.ac.kr/ilos/st/course/online_list_form.acl?WEEK_NO={week_num}"
-            dict_lecture_week_link[i].append(link)
-            driver.back()
+            # 매번 요소를 새로 찾아서 stale element 문제 방지
+            try:
+                current_week_elements = driver.find_elements(By.CSS_SELECTOR, '.wb-status')
+                if idx < len(current_week_elements):
+                    current_week_elements[idx].click()
+                    time.sleep(1)  # 페이지 로딩 대기
+                    
+                    # 주차 정보도 새로 찾기
+                    week_elements = driver.find_elements(By.CSS_SELECTOR, '.wb-week')
+                    if idx < len(week_elements):
+                        text = week_elements[idx].text
+                        week_num = int(re.search(r'\d+', text).group())
+                        link = f"https://lms.mju.ac.kr/ilos/st/course/online_list_form.acl?WEEK_NO={week_num}"
+                        dict_lecture_week_link[i].append(link)
+                        driver.back()
+                        time.sleep(1)  # 뒤로가기 후 페이지 로딩 대기
+                    else:
+                        print(f"주차 정보를 찾을 수 없습니다. 인덱스: {idx}")
+                        driver.back()
+                        time.sleep(1)
+                else:
+                    print(f"주차 요소를 찾을 수 없습니다. 인덱스: {idx}")
+            except Exception as e:
+                print(f"주차 {idx} 처리 중 오류 발생: {e}")
+                try:
+                    driver.back()
+                    time.sleep(1)
+                except:
+                    pass
 
         driver.get(home_link)
     return dict_lecture_week_link, subject_name_lst
@@ -160,10 +183,29 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
                     print("만에 하나의 사태를 위해 강의시간 + 1분 추가하였음")
                     print(f"-> 남은 강의 시간: {watch_time}초 ({to_hhmmss(watch_time)})")
                     
-                    for _ in trange(watch_time, desc=f"강의 {i+1} 시청 중", unit="sec", leave=False):
-                        time.sleep(1)
+                    # 실제 시간에 맞춰 정확한 대기
+                    pbar_watch = tqdm(total=watch_time, desc=f"강의 {i+1} 시청 중", unit="sec", leave=False)
+                    start_time = time.time()
+                    
+                    while True:
+                        elapsed_time = time.time() - start_time
+                        if elapsed_time >= watch_time:
+                            break
+                        
+                        # 남은 시간만큼 대기 (최소 0.1초, 최대 1초)
+                        remaining_time = watch_time - elapsed_time
+                        sleep_time = min(max(remaining_time, 0.1), 1.0)
+                        time.sleep(sleep_time)
+                        
+                        # 진행률 업데이트 (실제 경과 시간 기준)
+                        current_elapsed = int(time.time() - start_time)
+                        pbar_watch.n = current_elapsed
+                        pbar_watch.refresh()
+                        
                         if pbar:
                             pbar.update(1)
+                    
+                    pbar_watch.close()
                 else:
                     print(f"강의 {i+1}: 이미 완료된 강의입니다. 다음으로 넘어갑니다.")
                 
