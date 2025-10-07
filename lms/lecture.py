@@ -2,7 +2,7 @@
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver import ActionChains
-from selenium.common.exceptions import StaleElementReferenceException, UnexpectedAlertPresentException
+from selenium.common.exceptions import StaleElementReferenceException, UnexpectedAlertPresentException, InvalidSessionIdException, WebDriverException
 from bs4 import BeautifulSoup
 from lms.utils import lect_time_to_sec
 from lms.time_conversion import to_sec, to_hhmmss
@@ -187,36 +187,51 @@ def taking_attendance(driver, select_option, subject_list, dict_lecture_week_lin
                     pbar_watch = tqdm(total=watch_time, desc=f"강의 {i+1} 시청 중", unit="sec", leave=False)
                     start_time = time.time()
                     
-                    while True:
-                        elapsed_time = time.time() - start_time
-                        if elapsed_time >= watch_time:
-                            break
+                    try:
+                        while True:
+                            elapsed_time = time.time() - start_time
+                            if elapsed_time >= watch_time:
+                                break
+                            
+                            # 남은 시간만큼 대기 (최소 0.1초, 최대 1초)
+                            remaining_time = watch_time - elapsed_time
+                            sleep_time = min(max(remaining_time, 0.1), 1.0)
+                            time.sleep(sleep_time)
+                            
+                            # 진행률 업데이트 (실제 경과 시간 기준)
+                            current_elapsed = int(time.time() - start_time)
+                            pbar_watch.n = current_elapsed
+                            pbar_watch.refresh()
+                            
+                            if pbar:
+                                pbar.update(1)
                         
-                        # 남은 시간만큼 대기 (최소 0.1초, 최대 1초)
-                        remaining_time = watch_time - elapsed_time
-                        sleep_time = min(max(remaining_time, 0.1), 1.0)
-                        time.sleep(sleep_time)
-                        
-                        # 진행률 업데이트 (실제 경과 시간 기준)
-                        current_elapsed = int(time.time() - start_time)
-                        pbar_watch.n = current_elapsed
-                        pbar_watch.refresh()
-                        
-                        if pbar:
-                            pbar.update(1)
-                    
-                    pbar_watch.close()
+                        pbar_watch.close()
+                    except (InvalidSessionIdException, WebDriverException) as e:
+                        pbar_watch.close()
+                        print(f"강의 시청 중 브라우저 세션이 끊어졌습니다: {e}")
+                        print("프로그램을 종료합니다.")
+                        return
                 else:
                     print(f"강의 {i+1}: 이미 완료된 강의입니다. 다음으로 넘어갑니다.")
                 
-                driver.find_element(By.CSS_SELECTOR, "#exit_off").click()
                 try:
-                    driver.switch_to.alert.accept()
-                except:
-                    pass
+                    driver.find_element(By.CSS_SELECTOR, "#exit_off").click()
+                    try:
+                        driver.switch_to.alert.accept()
+                    except:
+                        pass
+                except (InvalidSessionIdException, WebDriverException) as e:
+                    print(f"브라우저 세션이 끊어졌습니다: {e}")
+                    print("프로그램을 종료합니다.")
+                    return
             except StaleElementReferenceException:
                 print("StaleElementReferenceException 발생, 요소를 재조회합니다.")
                 continue
+            except (InvalidSessionIdException, WebDriverException) as e:
+                print(f"브라우저 세션이 끊어졌습니다: {e}")
+                print("프로그램을 종료합니다.")
+                return
 
 def select_valid_lecture(dict_lecture_week_link, subject_name_lst):
     valid_lecture_idx = [i for i, lst in enumerate(dict_lecture_week_link) if lst]
