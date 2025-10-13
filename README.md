@@ -34,6 +34,8 @@
 
 ### 1. 외부 라이브러리 설치
 
+가능하다면 파이썬 가상환경 활성화 후 실행하는걸 권장합니다.
+
 ```bash
 pip install -r requirements.txt
 ```
